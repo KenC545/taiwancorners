@@ -1,0 +1,1072 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>一隅台灣 | Taiwan Corners</title>
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Inter & Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Leaflet 1.9.4 & Leaflet.markercluster 1.5.3 via cdnjs -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.min.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.Default.min.css" />
+
+  <style>
+    body {
+      font-family: 'Noto Sans TC', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    /* 隱藏橫向捲軸但保留滑動能力 */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* 自訂垂直細捲軸 */
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 5px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background-color: #cbd5e1;
+      border-radius: 9999px;
+    }
+
+    /* 暖橘色點位叢集圓標 */
+    .custom-cluster-icon {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 9999px;
+      background-color: #f97316;
+      color: #ffffff;
+      font-family: 'Inter', sans-serif;
+      font-weight: 700;
+      font-size: 13px;
+      border: 2.5px solid #ffffff;
+      box-shadow: 0 4px 12px rgba(249, 115, 22, 0.38);
+      transition: transform 0.15s ease;
+    }
+    .custom-cluster-icon:hover {
+      transform: scale(1.08);
+    }
+
+    /* 單一鏡頭圓形圖釘 */
+    .custom-cam-pin {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 9999px;
+      border: 2.5px solid #ffffff;
+      box-shadow: 0 4px 10px rgba(15, 23, 42, 0.25);
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .custom-cam-pin:hover {
+      transform: scale(1.14);
+      box-shadow: 0 6px 14px rgba(15, 23, 42, 0.35);
+    }
+
+    /* 地圖 Tooltip 樣式 */
+    .leaflet-tooltip.cam-tooltip {
+      background-color: rgba(15, 23, 42, 0.92);
+      color: #ffffff;
+      border: none;
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 500;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.2);
+    }
+    .leaflet-tooltip.cam-tooltip::before {
+      border-top-color: rgba(15, 23, 42, 0.92);
+    }
+
+    #map {
+      z-index: 1;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 overflow-hidden select-none">
+
+  <!-- 全螢幕地圖容器 -->
+  <div class="relative w-screen h-screen overflow-hidden">
+    <div id="map" class="w-full h-full"></div>
+
+    <!-- 手機版：開啟左側懸浮面板按鈕 -->
+    <button
+      id="mobileOverlayOpenBtn"
+      type="button"
+      aria-label="開啟一隅台灣面板"
+      class="md:hidden fixed top-4 left-4 z-[1010] flex items-center gap-2 bg-white/95 backdrop-blur-md px-3.5 py-2.5 rounded-2xl shadow-lg border border-orange-200 text-[#d9480f] font-bold text-sm active:scale-95 transition"
+    >
+      <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+      </svg>
+      <span>一隅台灣</span>
+      <span id="mobileTotalBadge" class="bg-orange-500 text-white text-xs font-semibold px-2 py-0.5 rounded-full">0</span>
+    </button>
+
+    <!-- 手機版背景遮罩 -->
+    <div
+      id="mobileBackdrop"
+      class="md:hidden fixed inset-0 bg-slate-900/35 backdrop-blur-[1px] z-[1015] hidden"
+    ></div>
+
+    <!-- 左上角懸浮卡片堆疊（桌機常駐，手機可收合） -->
+    <aside
+      id="leftOverlayStack"
+      class="fixed top-4 left-4 z-[1020] w-[280px] max-w-[calc(100vw-32px)] max-h-[calc(100vh-32px)] flex flex-col gap-2.5 pointer-events-none transform -translate-x-[120%] md:translate-x-0 transition-transform duration-300 ease-out"
+    >
+      <!-- 卡片 1：品牌標題與收錄數 -->
+      <div class="pointer-events-auto bg-white/95 backdrop-blur-md rounded-2xl p-4 shadow-[0_8px_28px_rgba(15,23,42,0.1)] border border-white/80 relative">
+        <button
+          id="mobileOverlayCloseBtn"
+          type="button"
+          aria-label="收合面板"
+          class="md:hidden absolute top-3 right-3 p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+
+        <h1 class="text-[22px] font-bold tracking-tight text-[#d9480f] leading-snug">一隅台灣</h1>
+        <p class="text-[13px] text-[#475569] mt-1 leading-relaxed">
+          從各地的即時鏡頭，一隅台灣的當下。
+        </p>
+        <p class="text-[13px] font-bold text-[#ea580c] mt-2">
+          現正收錄 <span id="totalCameraCount">0</span> 處影像
+        </p>
+      </div>
+
+      <!-- 精巧操作按鈕組 -->
+      <div class="pointer-events-auto flex flex-col gap-1.5">
+        <button
+          id="randomRoamBtn"
+          type="button"
+          class="w-full bg-white/95 backdrop-blur-md hover:bg-[#fff7ed] active:scale-[0.99] text-[#c2410c] font-bold text-[13px] py-1.5 px-3 rounded-xl border border-[#fdba74] shadow-[0_4px_14px_rgba(15,23,42,0.06)] transition text-center"
+        >
+          隨機漫遊觀看
+        </button>
+
+        <button
+          id="disclaimerBtn"
+          type="button"
+          class="w-full bg-white/95 backdrop-blur-md hover:bg-[#fff7ed] active:scale-[0.99] text-[#c2410c] font-bold text-[13px] py-1.5 px-3 rounded-xl border border-[#fdba74] shadow-[0_4px_14px_rgba(15,23,42,0.06)] transition text-center"
+        >
+          免責聲明與版權
+        </button>
+      </div>
+
+      <!-- 卡片 2：熱門即時影像 Top 8（與目前篩選條件連動） -->
+      <div class="pointer-events-auto bg-white/95 backdrop-blur-md rounded-2xl p-4 shadow-[0_8px_28px_rgba(15,23,42,0.1)] border border-white/80 flex flex-col min-h-0 overflow-hidden">
+        <div class="flex items-center justify-between gap-2 px-1 pb-2.5 shrink-0">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <h2 class="text-[14px] font-bold text-[#1e293b] shrink-0">熱門即時影像</h2>
+            <span
+              id="hotListFilterBadge"
+              class="hidden px-2 py-0.5 rounded-full text-[11px] font-semibold bg-orange-100 text-[#c2410c] truncate max-w-[96px]"
+            ></span>
+          </div>
+          <span class="text-[12px] font-medium text-[#94a3b8] shrink-0">即時在線</span>
+        </div>
+
+        <div id="popularList" class="overflow-y-auto custom-scrollbar space-y-1 pr-0.5"></div>
+      </div>
+    </aside>
+
+    <!-- 底部置中懸浮分類篩選列 -->
+    <div
+      class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[1005] w-max max-w-[92vw] bg-white/95 backdrop-blur-md rounded-2xl px-4 py-3 shadow-[0_10px_32px_rgba(15,23,42,0.14)] border border-white/80 flex flex-col items-center gap-2.5"
+    >
+      <!-- 第一列：7 個主題分類膠囊按鈕 -->
+      <div
+        id="categoryBar"
+        class="flex items-center gap-2 overflow-x-auto no-scrollbar max-w-full py-0.5 px-0.5"
+      ></div>
+
+      <!-- 第二列：僅保留「我的最愛」勾選控制 -->
+      <div class="flex items-center justify-center">
+        <label
+          for="favOnlyCheckbox"
+          class="inline-flex items-center gap-1.5 cursor-pointer text-[13px] font-medium text-slate-700 hover:text-slate-950 transition select-none"
+        >
+          <input
+            id="favOnlyCheckbox"
+            type="checkbox"
+            class="w-4 h-4 rounded border-slate-300 text-amber-500 focus:ring-amber-400 cursor-pointer accent-[#ea580c]"
+          />
+          <svg class="w-4 h-4 text-amber-500" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M12 2.25l2.92 5.917 6.53.949-4.725 4.606 1.115 6.503L12 17.154l-5.84 3.071 1.115-6.503L2.55 9.116l6.53-.949L12 2.25z" />
+          </svg>
+          <span>我的最愛</span>
+        </label>
+      </div>
+    </div>
+
+    <!-- 右下角底圖切換器 -->
+    <div class="fixed bottom-28 md:bottom-5 right-4 z-[1000] bg-white/95 backdrop-blur-md p-1.5 rounded-2xl shadow-lg border border-slate-200/80 flex flex-col gap-1">
+      <button type="button" data-tile="emap" class="tile-btn px-2.5 py-1.5 rounded-xl text-[11px] font-medium transition text-left">
+        臺灣電子地圖
+      </button>
+      <button type="button" data-tile="photo2" class="tile-btn px-2.5 py-1.5 rounded-xl text-[11px] font-medium transition text-left">
+        臺灣衛星影像
+      </button>
+      <button type="button" data-tile="esri" class="tile-btn px-2.5 py-1.5 rounded-xl text-[11px] font-medium transition text-left">
+        Esri 街道地圖
+      </button>
+    </div>
+
+    <!-- 輕量提示 Toast -->
+    <div
+      id="toast"
+      role="status"
+      aria-live="polite"
+      class="fixed top-4 right-4 z-[2200] hidden max-w-xs bg-slate-900 text-white text-xs font-medium px-4 py-3 rounded-xl shadow-xl flex items-center gap-2"
+    >
+      <svg class="w-4 h-4 text-orange-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+      </svg>
+      <span id="toastMessage"></span>
+    </div>
+
+    <!-- 即時影像播放 Modal -->
+    <div
+      id="videoModal"
+      class="fixed inset-0 z-[2000] hidden items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modalTitle"
+    >
+      <div class="bg-white w-full max-w-3xl rounded-2xl shadow-2xl overflow-hidden border border-slate-200 flex flex-col max-h-[92vh]">
+        <!-- 頂部資訊 -->
+        <div class="px-5 py-3.5 border-b border-slate-200 flex items-start justify-between gap-3 shrink-0">
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <h2 id="modalTitle" class="text-base font-bold text-slate-900 truncate">景點名稱</h2>
+              <span id="modalCategoryPill" class="px-2 py-0.5 rounded-full text-[11px] font-semibold border"></span>
+              <span id="modalViewerBadge" class="hidden items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#e0f2fe] text-[#0284c7]">
+                <span class="w-1.5 h-1.5 rounded-full bg-[#0284c7]"></span>
+                <span id="modalViewerText">即時在線 0 人</span>
+              </span>
+            </div>
+            <div class="flex items-center gap-2 mt-1 text-xs text-slate-500">
+              <span id="modalCity">臺灣</span>
+              <span class="text-slate-300">|</span>
+              <span id="modalCoords" class="font-mono text-[11px]">23.6500, 120.9500</span>
+            </div>
+          </div>
+
+          <button
+            id="videoModalCloseBtn"
+            type="button"
+            aria-label="關閉播放視窗"
+            class="p-2 rounded-xl text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition shrink-0"
+          >
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- 16:9 動態播放器區 -->
+        <div class="relative w-full aspect-video bg-slate-950 flex items-center justify-center">
+          <div id="iframeContainer" class="w-full h-full"></div>
+        </div>
+
+        <!-- 底部操作列 -->
+        <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <p class="text-[11px] text-slate-500">
+            若內嵌播放器無法載入，請點擊右側按鈕直接前往 YouTube 觀看。
+          </p>
+
+          <div class="flex items-center gap-2 ml-auto">
+            <button
+              id="modalFavBtn"
+              type="button"
+              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition"
+            >
+              <svg id="modalFavIcon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M11.48 3.499a.562.562 0 011.04 0l2.125 5.111a.563.563 0 00.475.345l5.518.442c.499.04.701.663.321.988l-4.204 3.602a.563.563 0 00-.182.557l1.285 5.385a.562.562 0 01-.84.61l-4.725-2.885a.563.563 0 00-.586 0L6.982 20.54a.562.562 0 01-.84-.61l1.285-5.386a.562.562 0 00-.182-.557l-4.204-3.602a.563.563 0 01.321-.988l5.518-.442a.563.563 0 00.475-.345L11.48 3.5z" />
+              </svg>
+              <span id="modalFavText">加入最愛</span>
+            </button>
+
+            <a
+              id="modalYoutubeLink"
+              href="#"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="hidden inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-red-600 hover:bg-red-700 text-white shadow-sm transition"
+            >
+              <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z" />
+              </svg>
+              <span>在 YouTube 開啟</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 免責聲明與版權 Modal -->
+    <div
+      id="disclaimerModal"
+      class="fixed inset-0 z-[2050] hidden items-center justify-center p-4 bg-slate-950/65 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="disclaimerTitle"
+    >
+      <div class="bg-white w-full max-w-lg rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+          <h2 id="disclaimerTitle" class="text-base font-bold text-[#d9480f]">免責聲明與版權</h2>
+          <button
+            id="disclaimerCloseBtn"
+            type="button"
+            aria-label="關閉免責聲明"
+            class="p-1.5 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition"
+          >
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="p-5 space-y-3 text-sm text-slate-600 leading-relaxed">
+          <p>
+            本網站「一隅台灣」僅整理臺灣各地公開即時影像之地理位置連結與地圖瀏覽介面，所有直播畫面皆透過 YouTube 官方內嵌播放器直接串流自各公開頻道。
+          </p>
+          <p>
+            各即時影像之著作權、所有權與營運維護皆歸屬於原官方機關（如交通部觀光署各國家風景區管理處、地方政府、研究機構）或原創頻道主所有，本站不託管、不錄製、不轉播亦不儲存任何影音內容。
+          </p>
+          <p>
+            左側「即時在線」觀看人數係透過 YouTube Data API 定期巡檢更新之公開快照數據，僅供參考，實際即時人數以 YouTube 頁面顯示為準。
+          </p>
+          <p>
+            地圖底圖由內政部國土測繪中心（NLSC）及 Esri 公開圖磚服務提供。若各頻道主不願於本站被索引或需修正座標資訊，歡迎隨時聯繫移除或更新。
+          </p>
+        </div>
+
+        <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end">
+          <button
+            id="disclaimerConfirmBtn"
+            type="button"
+            class="px-4 py-2 rounded-xl text-xs font-semibold bg-[#d9480f] hover:bg-[#c2410c] text-white transition"
+          >
+            我瞭解了
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Leaflet 1.9.4 & Leaflet.markercluster 1.5.3 JS via cdnjs -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.min.js"></script>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ==========================================
+      // 1. 常數與 7 個主題分類設定
+      // ==========================================
+      const STORAGE_KEY_FAVS = 'see_taiwan_favorites_v1';
+      const PREVIEW_NOTICE_TEXT = '預覽環境無本機資料，儲存為 index.html 並放置於 cameras.json 同資料夾即可自動載入';
+
+      const OFFICIAL_CATEGORIES = [
+        { key: '全部', color: '#7c3aed' },
+        { key: '街景都會', color: '#6d28d9' },
+        { key: '自然景緻', color: '#16a34a' },
+        { key: '海景沙灘', color: '#0284c7' },
+        { key: '名勝地標', color: '#db2777' },
+        { key: '鐵道港口', color: '#ea580c' },
+        { key: '高山氣象', color: '#0d9488' }
+      ];
+
+      const CATEGORY_COLOR_MAP = {
+        '街景都會': '#6d28d9',
+        '自然景緻': '#16a34a',
+        '海景沙灘': '#0284c7',
+        '名勝地標': '#db2777',
+        '鐵道港口': '#ea580c',
+        '高山氣象': '#0d9488'
+      };
+
+      // ==========================================
+      // 2. 安全的本機儲存與記憶體備援（防止沙盒 SecurityError）
+      // ==========================================
+      let memoryFavFallback = [];
+
+      function loadFavorites() {
+        try {
+          if (typeof window !== 'undefined' && window.localStorage) {
+            const raw = window.localStorage.getItem(STORAGE_KEY_FAVS);
+            const parsed = raw ? JSON.parse(raw) : [];
+            if (Array.isArray(parsed)) {
+              memoryFavFallback = parsed.slice();
+              return new Set(parsed);
+            }
+          }
+        } catch (err) {
+          // 沙盒環境禁止存取 localStorage 時改用記憶體備援
+        }
+        return new Set(memoryFavFallback);
+      }
+
+      function saveFavorites(favSet) {
+        const list = Array.from(favSet);
+        memoryFavFallback = list.slice();
+        try {
+          if (typeof window !== 'undefined' && window.localStorage) {
+            window.localStorage.setItem(STORAGE_KEY_FAVS, JSON.stringify(list));
+          }
+        } catch (err) {
+          // 沙盒環境靜默降級為記憶體儲存
+        }
+      }
+
+      // ==========================================
+      // 3. 分類相容對應邏輯（支援新舊 cameras.json）
+      // ==========================================
+      function normalizeCategory(rawCategory, title) {
+        const text = String(title || '');
+        const cat = String(rawCategory || '').trim();
+
+        if (CATEGORY_COLOR_MAP[cat]) {
+          return cat;
+        }
+        if (cat === '街景') return '街景都會';
+        if (cat === '海景') return '海景沙灘';
+        if (cat === '交通') return '鐵道港口';
+        if (cat === '氣象') return '高山氣象';
+        if (cat === '動物') return '自然景緻';
+
+        if (/合歡山|阿里山|玉山|太平山|武嶺|杉林溪|清境|氣象|雲海|高山|海拔|天文|觀測|梨山|雪霸/.test(text)) {
+          return '高山氣象';
+        }
+        if (/車站|火車站|高鐵|台鐵|臺鐵|鐵道|港口|漁港|碼頭|渡輪|機場|塔台|大橋|公路|交流道/.test(text)) {
+          return '鐵道港口';
+        }
+        if (/海|灣|灘|嶼|潮|岸|七星潭|三仙台|船帆石|後壁湖|南灣|中角灣|鼻頭|墾丁/.test(text)) {
+          return '海景沙灘';
+        }
+        if (/老街|101|寺|廟|宮|神社|城|碑|塔|燈塔|水社|日月潭|赤崁|九份|安平|象山|劍潭山|清水斷崖|地標/.test(text)) {
+          return '名勝地標';
+        }
+        if (/街|商圈|夜市|市區|路口|廣場|大樓|西門|車流|人流|捷運|路況|夜景/.test(text)) {
+          return '街景都會';
+        }
+        return '自然景緻';
+      }
+
+      function parseViewerCount(item) {
+        if (!item || typeof item !== 'object') return 0;
+        const candidates = [item.viewers, item.concurrent_viewers, item.concurrentViewers];
+        for (let i = 0; i < candidates.length; i++) {
+          const val = candidates[i];
+          if (val !== undefined && val !== null && val !== '') {
+            const num = Number(val);
+            if (Number.isFinite(num) && num >= 0) {
+              return Math.floor(num);
+            }
+          }
+        }
+        return 0;
+      }
+
+      function extractYouTubeId(input) {
+        if (!input || typeof input !== 'string') return '';
+        const trimmed = input.trim();
+        if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) return trimmed;
+        const patterns = [
+          /(?:youtube\.com\/watch\?(?:.*&)?v=)([a-zA-Z0-9_-]{11})/,
+          /(?:youtu\.be\/)([a-zA-Z0-9_-]{11})/,
+          /(?:youtube\.com\/live\/)([a-zA-Z0-9_-]{11})/,
+          /(?:youtube\.com\/embed\/)([a-zA-Z0-9_-]{11})/
+        ];
+        for (let i = 0; i < patterns.length; i++) {
+          const match = trimmed.match(patterns[i]);
+          if (match && match[1]) return match[1];
+        }
+        return '';
+      }
+
+      function hasValidVideo(cam) {
+        return Boolean(cam && typeof cam.video_id === 'string' && cam.video_id.trim().length === 11);
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      // ==========================================
+      // 4. 應用狀態
+      // ==========================================
+      const state = {
+        cameras: [],
+        filteredCameras: [],
+        selectedCategory: '全部',
+        favOnly: false,
+        favorites: loadFavorites(),
+        currentTile: 'emap',
+        activeCamera: null,
+        dataLoaded: false
+      };
+
+      // ==========================================
+      // 5. DOM 參照
+      // ==========================================
+      const el = {
+        mobileOverlayOpenBtn: document.getElementById('mobileOverlayOpenBtn'),
+        mobileOverlayCloseBtn: document.getElementById('mobileOverlayCloseBtn'),
+        mobileBackdrop: document.getElementById('mobileBackdrop'),
+        mobileTotalBadge: document.getElementById('mobileTotalBadge'),
+        leftOverlayStack: document.getElementById('leftOverlayStack'),
+        totalCameraCount: document.getElementById('totalCameraCount'),
+        randomRoamBtn: document.getElementById('randomRoamBtn'),
+        disclaimerBtn: document.getElementById('disclaimerBtn'),
+        hotListFilterBadge: document.getElementById('hotListFilterBadge'),
+        popularList: document.getElementById('popularList'),
+        categoryBar: document.getElementById('categoryBar'),
+        favOnlyCheckbox: document.getElementById('favOnlyCheckbox'),
+        tileButtons: document.querySelectorAll('.tile-btn'),
+        toast: document.getElementById('toast'),
+        toastMessage: document.getElementById('toastMessage'),
+        // Video Modal
+        videoModal: document.getElementById('videoModal'),
+        modalTitle: document.getElementById('modalTitle'),
+        modalCategoryPill: document.getElementById('modalCategoryPill'),
+        modalViewerBadge: document.getElementById('modalViewerBadge'),
+        modalViewerText: document.getElementById('modalViewerText'),
+        modalCity: document.getElementById('modalCity'),
+        modalCoords: document.getElementById('modalCoords'),
+        videoModalCloseBtn: document.getElementById('videoModalCloseBtn'),
+        iframeContainer: document.getElementById('iframeContainer'),
+        modalFavBtn: document.getElementById('modalFavBtn'),
+        modalFavIcon: document.getElementById('modalFavIcon'),
+        modalFavText: document.getElementById('modalFavText'),
+        modalYoutubeLink: document.getElementById('modalYoutubeLink'),
+        // Disclaimer Modal
+        disclaimerModal: document.getElementById('disclaimerModal'),
+        disclaimerCloseBtn: document.getElementById('disclaimerCloseBtn'),
+        disclaimerConfirmBtn: document.getElementById('disclaimerConfirmBtn')
+      };
+
+      let toastTimer = null;
+      function showToast(msg) {
+        el.toastMessage.textContent = msg;
+        el.toast.classList.remove('hidden');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.toast.classList.add('hidden'), 3000);
+      }
+
+      // ==========================================
+      // 6. 初始化 Leaflet 地圖與圖磚（含安全降級）
+      // ==========================================
+      let map = null;
+      let tileLayers = null;
+      let markerLayerGroup = null;
+
+      function initMap() {
+        if (typeof window.L === 'undefined') {
+          return;
+        }
+        try {
+          map = L.map('map', {
+            center: [23.65, 120.95],
+            zoom: 8,
+            zoomControl: false,
+            minZoom: 6,
+            maxZoom: 18
+          });
+
+          L.control.zoom({ position: 'topright' }).addTo(map);
+
+          tileLayers = {
+            emap: L.tileLayer('https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}', {
+              attribution: '內政部國土測繪中心',
+              maxZoom: 18
+            }),
+            photo2: L.tileLayer('https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/{z}/{y}/{x}', {
+              attribution: '內政部國土測繪中心',
+              maxZoom: 18
+            }),
+            esri: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+              attribution: 'Tiles &copy; Esri',
+              maxZoom: 18
+            })
+          };
+
+          tileLayers.emap.addTo(map);
+
+          // 若 MarkerCluster 載入失敗，安全降級為標準 LayerGroup
+          if (typeof L.markerClusterGroup === 'function') {
+            markerLayerGroup = L.markerClusterGroup({
+              showCoverageOnHover: false,
+              maxClusterRadius: 46,
+              spiderfyOnMaxZoom: true,
+              iconCreateFunction: function (cluster) {
+                const count = cluster.getChildCount();
+                const size = count >= 50 ? 42 : count >= 10 ? 38 : 34;
+                return L.divIcon({
+                  html: '<div class="custom-cluster-icon" style="width:' + size + 'px;height:' + size + 'px;">' + count + '</div>',
+                  className: '',
+                  iconSize: [size, size]
+                });
+              }
+            });
+          } else {
+            markerLayerGroup = L.layerGroup();
+          }
+
+          map.addLayer(markerLayerGroup);
+        } catch (err) {
+          // 防止地圖初始化異常中斷 UI
+        }
+      }
+
+      function updateTileButtonsUI() {
+        el.tileButtons.forEach((btn) => {
+          const key = btn.getAttribute('data-tile');
+          if (key === state.currentTile) {
+            btn.className = 'tile-btn px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-[#ea580c] text-white shadow-sm transition text-left';
+          } else {
+            btn.className = 'tile-btn px-2.5 py-1.5 rounded-xl text-[11px] font-medium text-slate-600 hover:bg-slate-100 transition text-left';
+          }
+        });
+      }
+
+      el.tileButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const next = btn.getAttribute('data-tile');
+          if (!map || !tileLayers || !tileLayers[next] || next === state.currentTile) return;
+          try {
+            map.removeLayer(tileLayers[state.currentTile]);
+            tileLayers[next].addTo(map);
+            state.currentTile = next;
+            updateTileButtonsUI();
+          } catch (err) {
+            // 忽略切換異常
+          }
+        });
+      });
+
+      function createMarkerIcon(category) {
+        const bgColor = CATEGORY_COLOR_MAP[category] || '#16a34a';
+        const html =
+          '<div class="custom-cam-pin" style="width: 30px; height: 30px; background-color: ' + bgColor + ';">' +
+          '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
+          '<path d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14" />' +
+          '<rect x="3" y="6" width="12" height="12" rx="2" />' +
+          '</svg>' +
+          '</div>';
+        return L.divIcon({
+          html: html,
+          className: '',
+          iconSize: [30, 30],
+          iconAnchor: [15, 15]
+        });
+      }
+
+      // ==========================================
+      // 7. 渲染分類膠囊、熱門 Top 8 與地圖點位
+      // ==========================================
+      function renderCategoryBar() {
+        const counts = { '全部': state.cameras.length };
+        OFFICIAL_CATEGORIES.forEach((c) => {
+          if (c.key !== '全部') counts[c.key] = 0;
+        });
+
+        state.cameras.forEach((cam) => {
+          if (counts[cam.category] !== undefined) {
+            counts[cam.category] += 1;
+          }
+        });
+
+        el.categoryBar.innerHTML = '';
+        OFFICIAL_CATEGORIES.forEach((catObj) => {
+          const isActive = state.selectedCategory === catObj.key;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'shrink-0 px-3.5 py-1.5 rounded-full text-[13px] font-bold transition whitespace-nowrap';
+          btn.style.border = '1.5px solid ' + catObj.color;
+
+          if (isActive) {
+            btn.style.backgroundColor = catObj.color;
+            btn.style.color = '#ffffff';
+          } else {
+            btn.style.backgroundColor = '#ffffff';
+            btn.style.color = catObj.color;
+          }
+
+          btn.textContent = catObj.key + ' ' + (counts[catObj.key] || 0);
+          btn.addEventListener('click', () => {
+            state.selectedCategory = catObj.key;
+            renderCategoryBar();
+            applyFiltersAndRender();
+          });
+
+          el.categoryBar.appendChild(btn);
+        });
+      }
+
+      function updateHotListFilterBadge() {
+        const tags = [];
+        if (state.selectedCategory !== '全部') {
+          tags.push(state.selectedCategory);
+        }
+        if (state.favOnly) {
+          tags.push('我的最愛');
+        }
+
+        if (tags.length > 0) {
+          el.hotListFilterBadge.textContent = tags.join('・');
+          el.hotListFilterBadge.classList.remove('hidden');
+        } else {
+          el.hotListFilterBadge.textContent = '';
+          el.hotListFilterBadge.classList.add('hidden');
+        }
+      }
+
+      function renderPopularList() {
+        updateHotListFilterBadge();
+        el.popularList.innerHTML = '';
+
+        // 若尚未載入本機 cameras.json（例如預覽沙盒環境）
+        if (!state.dataLoaded || state.cameras.length === 0) {
+          const notice = document.createElement('div');
+          notice.className = 'px-2.5 py-4 text-center text-[12px] text-slate-500 leading-relaxed bg-slate-50/80 rounded-xl border border-slate-100';
+          notice.textContent = PREVIEW_NOTICE_TEXT;
+          el.popularList.appendChild(notice);
+          return;
+        }
+
+        // 嚴格依據目前篩選結果排序取前 8 名
+        const sorted = state.filteredCameras.slice().sort((a, b) => b.viewers - a.viewers);
+        const top8 = sorted.slice(0, 8);
+
+        if (top8.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'px-2.5 py-4 text-center text-[12px] text-slate-500 leading-relaxed bg-slate-50/80 rounded-xl border border-slate-100';
+          empty.textContent = state.favOnly ? '目前尚未加入任何符合條件的最愛影像。' : '此分類目前沒有即時影像。';
+          el.popularList.appendChild(empty);
+          return;
+        }
+
+        top8.forEach((cam, index) => {
+          const row = document.createElement('button');
+          row.type = 'button';
+          row.title = cam.name;
+          row.className = 'w-full flex items-center justify-between gap-2.5 px-2 py-1.5 rounded-xl hover:bg-orange-50/80 transition text-left group';
+
+          const viewerLabel = cam.viewers > 0 ? cam.viewers.toLocaleString('zh-Hant-TW') : '--';
+
+          row.innerHTML =
+            '<div class="flex items-center gap-2.5 min-w-0 flex-1">' +
+            '<span class="w-5 h-5 rounded-full bg-[#f97316] text-white text-[11px] font-bold flex items-center justify-center shrink-0">' +
+            (index + 1) +
+            '</span>' +
+            '<span class="text-[13px] font-medium text-slate-700 group-hover:text-slate-950 truncate">' +
+            escapeHtml(cam.name) +
+            '</span>' +
+            '</div>' +
+            '<span class="px-2.5 py-0.5 rounded-full bg-[#e0f2fe] text-[#0284c7] text-[12px] font-bold shrink-0">' +
+            viewerLabel +
+            '</span>';
+
+          row.addEventListener('click', () => {
+            closeMobileOverlay();
+            if (map) {
+              map.flyTo([cam.lat, cam.lng], 13, { duration: 0.9 });
+            }
+            openVideoModal(cam);
+          });
+
+          el.popularList.appendChild(row);
+        });
+      }
+
+      function applyFiltersAndRender() {
+        state.filteredCameras = state.cameras.filter((cam) => {
+          if (state.selectedCategory !== '全部' && cam.category !== state.selectedCategory) {
+            return false;
+          }
+          if (state.favOnly && !state.favorites.has(cam.id)) {
+            return false;
+          }
+          return true;
+        });
+
+        el.totalCameraCount.textContent = String(state.cameras.length);
+        el.mobileTotalBadge.textContent = String(state.cameras.length);
+
+        renderPopularList();
+
+        if (!map || !markerLayerGroup) return;
+        markerLayerGroup.clearLayers();
+
+        state.filteredCameras.forEach((cam) => {
+          if (typeof cam.lat !== 'number' || typeof cam.lng !== 'number') return;
+
+          const marker = L.marker([cam.lat, cam.lng], {
+            icon: createMarkerIcon(cam.category)
+          });
+
+          marker.bindTooltip(escapeHtml(cam.name), {
+            direction: 'top',
+            offset: [0, -14],
+            className: 'cam-tooltip'
+          });
+
+          marker.on('click', () => openVideoModal(cam));
+          markerLayerGroup.addLayer(marker);
+        });
+      }
+
+      // ==========================================
+      // 8. 影片播放 Modal（動態建立與關閉即銷毀）
+      // ==========================================
+      function openVideoModal(cam) {
+        state.activeCamera = cam;
+        renderVideoModalContent();
+        el.videoModal.classList.remove('hidden');
+        el.videoModal.classList.add('flex');
+      }
+
+      function renderVideoModalContent() {
+        const cam = state.activeCamera;
+        if (!cam) return;
+
+        const color = CATEGORY_COLOR_MAP[cam.category] || '#16a34a';
+        el.modalTitle.textContent = cam.name;
+        el.modalCity.textContent = cam.city || '臺灣';
+        el.modalCoords.textContent = Number(cam.lat).toFixed(4) + ', ' + Number(cam.lng).toFixed(4);
+
+        el.modalCategoryPill.textContent = cam.category;
+        el.modalCategoryPill.style.borderColor = color;
+        el.modalCategoryPill.style.color = color;
+        el.modalCategoryPill.style.backgroundColor = '#ffffff';
+
+        if (cam.viewers > 0) {
+          el.modalViewerText.textContent = '即時在線 ' + cam.viewers.toLocaleString('zh-Hant-TW') + ' 人';
+          el.modalViewerBadge.classList.remove('hidden');
+          el.modalViewerBadge.classList.add('inline-flex');
+        } else {
+          el.modalViewerBadge.classList.add('hidden');
+          el.modalViewerBadge.classList.remove('inline-flex');
+        }
+
+        updateModalFavButton();
+        el.iframeContainer.innerHTML = '';
+
+        if (hasValidVideo(cam)) {
+          el.modalYoutubeLink.href = 'https://www.youtube.com/watch?v=' + encodeURIComponent(cam.video_id);
+          el.modalYoutubeLink.classList.remove('hidden');
+          el.modalYoutubeLink.classList.add('inline-flex');
+
+          const iframe = document.createElement('iframe');
+          iframe.src = 'https://www.youtube.com/embed/' + encodeURIComponent(cam.video_id) + '?autoplay=1&rel=0';
+          iframe.title = cam.name;
+          iframe.className = 'w-full h-full border-0';
+          iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+          iframe.setAttribute('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share');
+          iframe.setAttribute('allowfullscreen', '');
+          el.iframeContainer.appendChild(iframe);
+        } else {
+          el.modalYoutubeLink.classList.add('hidden');
+          el.modalYoutubeLink.classList.remove('inline-flex');
+
+          const emptyBox = document.createElement('div');
+          emptyBox.className = 'w-full h-full flex flex-col items-center justify-center p-6 text-center bg-slate-900 text-slate-300';
+          emptyBox.innerHTML =
+            '<svg class="w-8 h-8 text-orange-400 mb-2" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">' +
+            '<path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />' +
+            '</svg>' +
+            '<p class="text-sm font-semibold text-white">此點位目前無可用的 YouTube 直播代碼</p>';
+          el.iframeContainer.appendChild(emptyBox);
+        }
+      }
+
+      function closeVideoModal() {
+        // 關閉時立即銷毀 iframe DOM 以釋放記憶體與頻寬
+        el.iframeContainer.innerHTML = '';
+        el.videoModal.classList.add('hidden');
+        el.videoModal.classList.remove('flex');
+        state.activeCamera = null;
+      }
+
+      function updateModalFavButton() {
+        if (!state.activeCamera) return;
+        const isFav = state.favorites.has(state.activeCamera.id);
+        if (isFav) {
+          el.modalFavBtn.className = 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-700 transition';
+          el.modalFavIcon.setAttribute('fill', 'currentColor');
+          el.modalFavText.textContent = '已加入最愛';
+        } else {
+          el.modalFavBtn.className = 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition';
+          el.modalFavIcon.setAttribute('fill', 'none');
+          el.modalFavText.textContent = '加入最愛';
+        }
+      }
+
+      // ==========================================
+      // 9. 互動事件與手機抽屜控制
+      // ==========================================
+      function openMobileOverlay() {
+        el.leftOverlayStack.classList.remove('-translate-x-[120%]');
+        el.mobileBackdrop.classList.remove('hidden');
+      }
+
+      function closeMobileOverlay() {
+        el.leftOverlayStack.classList.add('-translate-x-[120%]');
+        el.mobileBackdrop.classList.add('hidden');
+      }
+
+      el.mobileOverlayOpenBtn.addEventListener('click', openMobileOverlay);
+      el.mobileOverlayCloseBtn.addEventListener('click', closeMobileOverlay);
+      el.mobileBackdrop.addEventListener('click', closeMobileOverlay);
+
+      el.favOnlyCheckbox.addEventListener('change', (e) => {
+        state.favOnly = Boolean(e.target.checked);
+        applyFiltersAndRender();
+      });
+
+      el.randomRoamBtn.addEventListener('click', () => {
+        const pool = state.filteredCameras.length > 0 ? state.filteredCameras : state.cameras;
+        if (pool.length === 0) {
+          showToast('目前沒有可隨機觀看的即時影像');
+          return;
+        }
+        const livePool = pool.filter(hasValidVideo);
+        const candidates = livePool.length > 0 ? livePool : pool;
+        const picked = candidates[Math.floor(Math.random() * candidates.length)];
+
+        closeMobileOverlay();
+        if (map) {
+          map.flyTo([picked.lat, picked.lng], 13, { duration: 0.9 });
+        }
+        openVideoModal(picked);
+      });
+
+      el.disclaimerBtn.addEventListener('click', () => {
+        closeMobileOverlay();
+        el.disclaimerModal.classList.remove('hidden');
+        el.disclaimerModal.classList.add('flex');
+      });
+
+      function closeDisclaimerModal() {
+        el.disclaimerModal.classList.add('hidden');
+        el.disclaimerModal.classList.remove('flex');
+      }
+
+      el.disclaimerCloseBtn.addEventListener('click', closeDisclaimerModal);
+      el.disclaimerConfirmBtn.addEventListener('click', closeDisclaimerModal);
+      el.disclaimerModal.addEventListener('click', (e) => {
+        if (e.target === el.disclaimerModal) closeDisclaimerModal();
+      });
+
+      el.videoModalCloseBtn.addEventListener('click', closeVideoModal);
+      el.videoModal.addEventListener('click', (e) => {
+        if (e.target === el.videoModal) closeVideoModal();
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          if (!el.videoModal.classList.contains('hidden')) closeVideoModal();
+          if (!el.disclaimerModal.classList.contains('hidden')) closeDisclaimerModal();
+        }
+      });
+
+      el.modalFavBtn.addEventListener('click', () => {
+        if (!state.activeCamera) return;
+        const id = state.activeCamera.id;
+        if (state.favorites.has(id)) {
+          state.favorites.delete(id);
+          showToast('已從我的最愛移除');
+        } else {
+          state.favorites.add(id);
+          showToast('已加入我的最愛');
+        }
+        saveFavorites(state.favorites);
+        updateModalFavButton();
+        applyFiltersAndRender();
+      });
+
+      // ==========================================
+      // 10. 安全載入本機或遠端 cameras.json
+      // ==========================================
+      async function fetchLiveCameras() {
+        try {
+          const protocol = window.location && window.location.protocol ? window.location.protocol : '';
+          if (protocol !== 'http:' && protocol !== 'https:') {
+            return;
+          }
+
+          const res = await fetch('./cameras.json', { cache: 'no-store' });
+          if (!res || !res.ok) return;
+
+          const data = await res.json();
+          if (!Array.isArray(data) || data.length === 0) return;
+
+          const normalized = data
+            .filter((item) => item && item.name && typeof Number(item.lat) === 'number' && typeof Number(item.lng) === 'number' && !Number.isNaN(Number(item.lat)) && !Number.isNaN(Number(item.lng)))
+            .map((item, idx) => ({
+              id: item.id || 'cam_' + (idx + 1),
+              name: String(item.name).trim(),
+              city: item.city || '臺灣',
+              category: normalizeCategory(item.category, item.name),
+              lat: Number(item.lat),
+              lng: Number(item.lng),
+              video_id: extractYouTubeId(item.video_id || ''),
+              viewers: parseViewerCount(item)
+            }));
+
+          if (normalized.length > 0) {
+            state.cameras = normalized;
+            state.dataLoaded = true;
+            renderCategoryBar();
+            applyFiltersAndRender();
+          }
+        } catch (err) {
+          // 預覽沙盒或 cameras.json 不存在時靜默處理，維持介面正常顯示
+        }
+      }
+
+      // ==========================================
+      // 11. 啟動初始化
+      // ==========================================
+      function bootstrap() {
+        initMap();
+        updateTileButtonsUI();
+        renderCategoryBar();
+        applyFiltersAndRender();
+        fetchLiveCameras();
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', bootstrap);
+      } else {
+        bootstrap();
+      }
+    })();
+  </script>
+</body>
+</html>
