@@ -355,8 +355,14 @@
             左側「即時在線」觀看人數係透過 YouTube Data API 定期巡檢更新之公開快照數據，僅供參考，實際即時人數以 YouTube 頁面顯示為準。
           </p>
           <p>
-            地圖底圖由內政部國土測繪中心（NLSC）及 Esri 公開圖磚服務提供。若各頻道主不願於本站被索引或需修正座標資訊，歡迎隨時聯繫移除或更新。
-          </p>
+          地圖底圖由內政部國土測繪中心（NLSC）及 Esri 公開圖磚服務提供。若各頻道主不願於本站被索引、需修正座標資訊或有其他建議，歡迎透過 <a href="https://forms.gle/euDmvu1o6WX5vcUy5" target="_blank" rel="noopener noreferrer" class="underline text-[#d9480f] hover:opacity-80">線上聯繫表單</a> 通知移除或更新。
+        </p>
+        <p>
+          即時影像可能因網路連線或設備維護出現延遲、畫面凍結或座標誤差，僅供一般觀賞參考，請勿作為氣象防災、交通路況判斷或任何安全決策之依據。
+        </p>
+        <p>
+          本站不蒐集或儲存訪客個人資料，內嵌之 YouTube 播放器與地圖圖磚服務於載入時將依各該平台之隱私權政策運作。本站使用 YouTube API 服務，使用本站即表示您同意遵守 <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer" class="underline text-[#d9480f] hover:opacity-80">YouTube 服務條款</a>，並可參閱 <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer" class="underline text-[#d9480f] hover:opacity-80">Google 隱私權政策</a>。
+        </p>
         </div>
 
         <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end">
@@ -883,7 +889,7 @@
           el.modalYoutubeLink.classList.add('inline-flex');
 
           const iframe = document.createElement('iframe');
-          iframe.src = 'https://www.youtube.com/embed/' + encodeURIComponent(cam.video_id) + '?autoplay=1&rel=0';
+          iframe.src = 'https://www.youtube.com/embed/' + encodeURIComponent(cam.video_id) + '?autoplay=1&mute=1&rel=0';
           iframe.title = cam.name;
           iframe.className = 'w-full h-full border-0';
           iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
